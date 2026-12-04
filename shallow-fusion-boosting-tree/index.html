@@ -854,6 +854,36 @@ a { color: var(--accent); }
 .tip-body { color: var(--ink-dim); }
 .tip-body code { background: var(--bg); padding: 0 3px; }
 
+/* ---- the section index (reader.js, "the section index") ----
+   Fixed on the window: the zone, a box around the « index » hint at the window's left
+   edge, shows the index on hover; the index slides in from that edge (--off, set by
+   reader.js: its distance from the edge plus its width). */
+.index-layer { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.index-zone { position: absolute; left: 0; top: 50%; width: 40px; height: 120px; transform: translateY(-50%); pointer-events: auto; }
+.index-hint { position: absolute; top: 50%; left: 8px; color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+              writing-mode: vertical-rl; transform: rotate(180deg) translateY(50%); transition: opacity .2s; }
+.index-layer.shown .index-hint { opacity: 0; }
+.section-index { position: absolute; left: 8px; top: 12%; max-height: 76%; overflow-y: auto; background: var(--bg);
+                 border: 1px solid var(--line-strong); pointer-events: auto; padding-bottom: 6px;
+                 transform: translateX(calc(-1 * var(--off, 400px))); opacity: 0; visibility: hidden;
+                 transition: transform .22s cubic-bezier(.2, .7, .2, 1), opacity .22s, visibility 0s linear .22s; }
+.section-index.open { transform: none; opacity: 1; visibility: visible;
+                      transition: transform .22s cubic-bezier(.2, .7, .2, 1), opacity .22s, visibility 0s; }
+.section-index .index-head { display: flex; justify-content: space-between; padding: 10px 10px 6px; margin-bottom: 4px;
+                             color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+                             border-bottom: 1px solid var(--line); }
+.index-pin { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.index-pin.on { color: var(--accent); }
+.index-row { display: flex; gap: 8px; padding: 5px 10px; border-left: 2px solid transparent; color: var(--ink-dim); font-size: 12px; line-height: 1.35; cursor: pointer; }
+.index-row .num { flex: none; min-width: 2ch; text-align: right; color: var(--muted); }
+.index-row.current { border-left-color: var(--accent); color: var(--accent); }
+.index-sub { padding: 2px 10px 2px 38px; font-size: 11px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.index-sub.current { color: var(--accent); }
+@media (hover: hover) {
+  .index-row:hover { background: var(--hover); color: var(--ink); }
+  .index-sub:hover, .index-pin:hover { color: var(--ink); }
+}
+
 /* ---- a phone ---- */
 @media (max-width: 600px) {
   .doc { padding: 8px 16px 30vh; }
@@ -952,6 +982,10 @@ The main mechanisms to remember are:</p>
 </div>
 </section>
 </article>
+<div id="index-layer" class="index-layer" hidden>
+<div class="index-zone"><span class="index-hint">index</span></div>
+<nav id="section-index" class="section-index" aria-label="Sections"></nav>
+</div>
 <div id="tip" class="tip" hidden></div>
 <script type="application/json" id="lexicon">[{"term": "contextual biasing", "section": "problem", "tip_html": "The techniques that hand the transcription pipeline a lexicon of keyterms at run time, so that they are transcribed when they are said."}, {"term": "lexicon", "section": "problem", "tip_html": "The list of keyterms given to the model for a mission, guessed before it from the jargon expected: hundreds to thousands of entries, many of them not said."}, {"term": "keyterm", "section": "problem", "tip_html": "One entry of the lexicon: a word or phrase rare in the model's base vocabulary, such as a street name, a weapon, a military vehicle or a unit."}, {"term": "OPORD", "section": "problem", "tip_html": "Operation order (ordre d'opération): the document that sets out a mission before it starts."}, {"term": "prompting", "section": "why", "tip_html": "Giving Whisper the keyterms as text it reads before it starts the transcript, which makes it more likely to write them. Past about twenty keyterms, transcript quality degrades."}, {"term": "hallucination", "section": "why", "tip_html": "Text Whisper writes in the transcript that was not said."}, {"term": "VAD", "section": "why", "tip_html": "Voice activity detection: the step before Whisper that finds which stretches of audio hold speech, so that silence is not sent to Whisper."}, {"term": "decoding-time biasing", "section": "why", "tip_html": "The family of contextual biasing methods that act while Whisper writes: before each next token is picked, they raise the score of the candidate tokens that start or continue a keyterm."}, {"term": "faster-whisper", "section": "why", "tip_html": "A fast open-source implementation of Whisper, with prompting built in."}, {"term": "LLM", "section": "why", "tip_html": "Large language model: a model that writes text. Here it can rewrite a transcript after Whisper, with the lexicon at hand."}, {"term": "boosting tree", "section": "intro", "tip_html": "The method the report covers, short for « phrase-boosting tree », NVIDIA's name for it: while the speech-to-text model writes, it raises the score of each next word piece that starts or continues a word of the mission's vocabulary."}, {"term": "prefix tree", "section": "tree", "tip_html": "A tree (trie) of the keyterms' token sequences: each edge is a token, keyterms sharing their first tokens share a path."}, {"term": "boosting weight", "section": "boosted", "tip_html": "A fixed number λ, positive or zero: the second score shallow fusion adds to the log-probability of each token that starts or continues a keyterm. Papers also call it bias weight, context score or hotwords score."}, {"term": "beam search", "section": "beam", "tip_html": "Decoding that builds several hypotheses side by side, scores each one by adding up its tokens' log-probabilities, and keeps the best-scoring ones at each step."}, {"term": "decoding step", "section": "beam", "tip_html": "One step of Whisper's writing: it scores every token of its vocabulary as the next one, and the transcript is extended."}, {"term": "transcript", "section": "problem", "tip_html": "The text Whisper writes for one utterance."}, {"term": "Whisper", "section": "problem", "tip_html": "The speech-to-text model the techniques act on: it takes the audio of an utterance and writes its transcript."}, {"term": "finetuning", "section": "problem", "tip_html": "Continuing Whisper's training on missions the team recorded, so that it adapts to their acoustics and their vocabulary."}, {"term": "utterance", "section": "problem", "tip_html": "One stretch of speech, a few seconds long, transcribed as one unit."}, {"term": "token", "section": "why", "tip_html": "A piece of a word from Whisper's fixed vocabulary; Whisper writes a transcript one token at a time, a rare word taking several."}, {"term": "hypothesis", "section": "beam", "tip_html": "A partial transcript that beam search keeps alive: the tokens written so far, with their score."}, {"term": "log-probability", "section": "beam", "tip_html": "The logarithm of the probability Whisper gives a token at a decoding step; zero or negative."}, {"term": "cumulative log-probability", "section": "beam", "tip_html": "The sum of the log-probabilities of a transcript's tokens. Never positive, higher is better, lowered by every token added; beam search ranks hypotheses on it."}, {"term": "beam width", "section": "beam", "tip_html": "The number of hypotheses beam search keeps at each decoding step; the hypotheses kept form the beam."}, {"term": "extension", "section": "beam", "tip_html": "A hypothesis with one more token added at a decoding step; its score is the hypothesis's score plus that token's log-probability."}, {"term": "pruning", "section": "beam", "tip_html": "Dropping, at each decoding step, every extension but the beam-width best ones; a pruned hypothesis never comes back."}, {"term": "greedy decoding", "section": "beam", "tip_html": "The simplest decoding method: at each decoding step, take the most probable token, which stays in the transcript. The same audio always gives the same transcript. It is beam search with a beam width of 1."}, {"term": "sampling", "section": "beam", "tip_html": "Drawing the next token at random according to Whisper's probabilities, so a token with a probability of 0.05 is still picked about one time in twenty; the token drawn stays in the transcript."}, {"term": "end-of-text token", "section": "beam", "tip_html": "The token with which Whisper ends a transcript. An extension by it is scored and sorted like any other extension."}, {"term": "finished hypothesis", "section": "beam", "tip_html": "A hypothesis that ended with the end-of-text token. The transcript is picked among the finished hypotheses."}, {"term": "final ranking", "section": "beam", "tip_html": "The order that picks the transcript among finished hypotheses: on the cumulative log-probability divided by the number of tokens, so that a short transcript does not win for having fewer tokens."}, {"term": "keyterm variant", "section": "tree", "tip_html": "One token sequence a keyterm can take: with or without a leading space, capitalized or not. Each goes into the prefix tree as its own path."}, {"term": "transition", "section": "boosted", "tip_html": "A move of a hypothesis's tree position down to a child of its node, when the token the hypothesis just wrote is that child."}, {"term": "tree position", "section": "boosted", "tip_html": "The node of the prefix tree a hypothesis has reached, the root at the start of the transcript. Its children are the tokens that continue the keyterm started."}, {"term": "boosted token", "section": "boosted", "tip_html": "A token to which the boosting tree adds the boosting weight at a hypothesis's next decoding step. Which tokens they are depends on that hypothesis's tree position: the children of its node continue a keyterm, the children of the root start one."}, {"term": "break", "section": "fail", "tip_html": "The token just written is not a child of the node at the hypothesis's tree position, so it continues no keyterm from there."}, {"term": "current match", "section": "fail", "tip_html": "The last tokens of a hypothesis that spell the path from the root to its tree position, i.e. the start of a keyterm it has written so far. It is a tail of the hypothesis: earlier tokens are not in it."}, {"term": "failure link", "section": "fail", "tip_html": "A link from a node of the prefix tree to the node whose path from the root is the longest ending of its own path (from rue·de to de). When the token written is not a child, the tree position follows it, which drops the oldest tokens of the current match, and retries the token there."}, {"term": "Aho-Corasick", "section": "fail", "tip_html": "The 1975 string-matching algorithm that adds failure links to a prefix tree, so every entry of a list is found in one pass over a text."}, {"term": "TurboBias", "section": "withdrawal", "tip_html": "NVIDIA's boosting tree, run on the GPU, from the paper by Andrusenko et al. (ASRU 2025)."}, {"term": "withdrawal", "section": "withdrawal", "tip_html": "Subtracting the boosting weights a hypothesis received for a keyterm it left incomplete, when its tree position falls back, including at the end-of-text token."}, {"term": "STT", "section": "problem", "tip_html": "Speech-to-text: turning the audio of speech into a written transcript. Whisper is an STT model."}, {"term": "single-hypothesis decoding", "section": "beam", "tip_html": "Decoding that keeps a single partial transcript: at each decoding step one token is picked and stays, whatever comes after. Greedy decoding and sampling both work this way; beam search, by contrast, keeps several hypotheses side by side."}, {"term": "shallow fusion", "section": "why", "tip_html": "Adding a second score to Whisper's own score for each candidate next token while it writes, without retraining Whisper; for the boosting tree, the second score is a bonus for tokens that start or continue a keyterm."}, {"term": "average logprob", "section": "beam", "tip_html": "The cumulative log-probability of a finished hypothesis divided by its number of tokens: unlike the sum, it does not favour short transcripts."}]</script>
 <script type="application/json" id="params">{}</script>
@@ -1149,6 +1183,84 @@ document.querySelectorAll("iframe.frame").forEach((f) => {
 });
 new MutationObserver(() => document.querySelectorAll("iframe.frame").forEach(postTheme))
   .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+/* ---------------- the section index ----------------
+   The page's table of contents, as app.js's section index: shown while the pointer rests
+   near the « index » hint at the window's left edge and slid in from that edge. One line
+   per section (number, title), the section being read in the accent colour with the
+   sub-headings of its body under it (an HTML section's are inside its frame, out of
+   reach). A click scrolls to the section or the sub-heading. « pin » keeps it open,
+   remembered in this browser. It sits in the left margin, or over the text when the
+   margin is narrower than INDEX_MIN_MARGIN. Only where a pointer hovers, and on a window
+   wider than INDEX_MIN_WIDTH. */
+const INDEX_PINNED_KEY = "view-concept:published-index-pinned";
+const INDEX_MIN_MARGIN = 220, INDEX_MIN_WIDTH = 700; // px
+const INDEX_OPEN_DELAY = 150, INDEX_CLOSE_DELAY = 200; // ms: the pointer crossing the margin opens nothing
+const indexLayer = document.getElementById("index-layer");
+const indexZone = indexLayer.querySelector(".index-zone");
+const indexPanel = document.getElementById("section-index");
+const hover = window.matchMedia("(hover: hover) and (pointer: fine)");
+const sectionIndex = { open: false, pinned: false, timer: 0, frame: 0 };
+try { sectionIndex.pinned = localStorage.getItem(INDEX_PINNED_KEY) === "1"; } catch (e) { /* no storage: not pinned */ }
+
+// The rank of the last of `nodes` whose top is above the line 60px under the window's top; -1 if none.
+const readRank = (nodes) => nodes.reduce((k, n, i) => (n.getBoundingClientRect().top <= 60 ? i : k), -1);
+
+function renderIndex() {
+  indexLayer.hidden = !hover.matches || window.innerWidth < INDEX_MIN_WIDTH;
+  if (indexLayer.hidden) return;
+  const secs = [...document.querySelectorAll(".doc > .sec")];
+  // The margin ends at the widest section's left edge: an HTML section is wider than the text column.
+  const margin = secs.length ? Math.min(...secs.map((s) => s.getBoundingClientRect().left)) - 24 : 0;
+  const left = 8;
+  const width = margin < INDEX_MIN_MARGIN ? 300 : Math.min(margin - left - 8, 340);
+  const shown = sectionIndex.open || sectionIndex.pinned;
+  indexLayer.classList.toggle("shown", shown);
+  indexPanel.classList.toggle("open", shown);
+  indexPanel.style.width = `${width}px`;
+  indexPanel.style.setProperty("--off", `${left + width + 12}px`);
+  if (!shown) return;
+  const cur = Math.max(readRank(secs), 0);
+  const subs = secs[cur] ? [...secs[cur].querySelectorAll(":scope > .body h3")] : [];
+  const sub = readRank(subs);
+  const go = (node) => node.scrollIntoView({ block: "start", behavior: "smooth" });
+  const pin = el("button", { class: `index-pin${sectionIndex.pinned ? " on" : ""}`, title: "Keep the index open",
+                             text: sectionIndex.pinned ? "◉ pinned" : "○ pin" });
+  pin.addEventListener("click", () => setIndexPinned(!sectionIndex.pinned));
+  const scroll = indexPanel.scrollTop;
+  indexPanel.replaceChildren(el("div", { class: "index-head" }, "index", pin), ...secs.flatMap((node, k) => {
+    const h = node.querySelector(":scope > h2");
+    const num = h.querySelector(".num");
+    const title = h.textContent.slice(num ? num.textContent.length : 0).trim();
+    const row = el("div", { class: `index-row${k === cur ? " current" : ""}`, title },
+      el("span", { class: "num", text: num ? num.textContent : "" }), el("span", { text: title }));
+    row.addEventListener("click", () => go(node));
+    return [row, ...(k === cur ? subs.map((s, j) => {
+      const r = el("div", { class: `index-sub${j === sub ? " current" : ""}`, text: s.textContent });
+      r.addEventListener("click", () => go(s));
+      return r;
+    }) : [])];
+  }));
+  indexPanel.scrollTop = scroll;
+}
+function setIndexPinned(on) {
+  sectionIndex.pinned = on;
+  try { localStorage.setItem(INDEX_PINNED_KEY, on ? "1" : "0"); } catch (e) { /* kept for this page only */ }
+  renderIndex();
+}
+function setIndexOpen(on, delay) {
+  clearTimeout(sectionIndex.timer);
+  sectionIndex.timer = setTimeout(() => { sectionIndex.open = on; renderIndex(); }, delay);
+}
+const laterIndex = () => { cancelAnimationFrame(sectionIndex.frame); sectionIndex.frame = requestAnimationFrame(renderIndex); };
+indexZone.addEventListener("mouseenter", () => setIndexOpen(true, INDEX_OPEN_DELAY));
+indexZone.addEventListener("mouseleave", (e) => { if (!indexPanel.contains(e.relatedTarget)) setIndexOpen(false, INDEX_CLOSE_DELAY); });
+indexPanel.addEventListener("mouseenter", () => clearTimeout(sectionIndex.timer));
+indexPanel.addEventListener("mouseleave", (e) => { if (!indexZone.contains(e.relatedTarget)) setIndexOpen(false, INDEX_CLOSE_DELAY); });
+window.addEventListener("scroll", laterIndex, { passive: true });
+window.addEventListener("resize", laterIndex);
+hover.addEventListener("change", laterIndex);
+renderIndex();
 
 // KaTeX loads deferred: it is there once the document is parsed.
 document.addEventListener("DOMContentLoaded", () => {
