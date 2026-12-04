@@ -1,0 +1,75 @@
+<link rel="stylesheet" href="../frame/tokens.css"><script src="../frame/frame.js"></script><style>
+  figure { margin: 1.5em 0; }
+  figcaption { font-size: var(--fs-small); color: var(--muted); margin-top: 0.5em; }
+  .gif { display: block; width: 100%; max-width: 960px; height: auto; border-radius: 4px; border: 1px solid var(--line); }
+</style>
+
+<p>In <a href="https://app.notion.com/p/How-Whisper-decodes-422e59f4566b815f8a0ec6f89042ea8e?v=312e59f4566b8076b9d4000c95895fe8&amp;source=copy_link">How Whisper decodes</a>, we explained how Whisper transcribes audio one token at a time. At each <b>decoding step</b>, the model gives every token of its vocabulary a probability, given the audio and the tokens written so far. The two simplest ways to pick the next token from those probabilities are <b>greedy decoding</b>, which takes the most probable token, and <b>sampling</b>, which draws it at random according to the probabilities. With both, each token picked goes into the transcript and stays there, whatever the tokens after it turn out to be. I call this category of methods <b>single-hypothesis decoding</b>, for reasons that will become clear later in that section.</p>
+
+<figure>
+<div class="tabs">
+  <div class="tab-row">
+    <button class="tab" aria-selected="true">greedy decoding</button>
+    <button class="tab">sampling</button>
+  </div>
+  <div class="tab-panel"><img class="gif" data-gif="greedy" src="beam/greedy-dark.gif" alt="Greedy decoding writes « the striker is moving », one most probable token at a time, and sums the log-probabilities."></div>
+  <div class="tab-panel" hidden><img class="gif" data-gif="sampling" src="beam/sampling-dark.gif" alt="Sampling draws each token at random by its probability, draws « strike » at 0.09, and keeps it."></div>
+</div>
+<figcaption>Spoken: « the Stryker is moving », the Stryker being an armoured vehicle. The tokens are Whisper's real tokens; the probabilities are made up, and the same in every figure of this section.</figcaption>
+</figure>
+
+<p>In the anThe animations above, each token comes with a nonpositive number below it: its <b>log-probability, </b>the logarithm of the probability Whisper gave it. a value close to zero corresponds to a high probablity. The sum of the log-probabilities of a transcript's tokens is its <b>cumulative log-probability, which is </b>lowered by every token, most of all by unlikely ones. Greedy decoding and sampling never look at it, but beam search, below, ranks hypotheses on it.</p>
+
+<h3>Building hypotheses with beam search</h3>
+
+<p><b>Beam search</b> builds a fixed number of candidate transcripts side by side and, at the end, picks the most likely one. Each candidate is a <b>hypothesis : a unique transcript and its</b> cumulative log-probability as its score. The <b>beam width</b> sets how many hypotheses are kept at any time.</p>
+
+<p>At each decoding step, beam search extends every hypothesis it holds by its few best next tokens. Each extension is scored as the hypothesis's score plus the new token's log-probability. Beam search sorts all the extensions on that score, keeps the beam-width best ones for the next step and prunes the others. Note that greedy decoding is a specific instance of beam search with a beam width of 1.</p>
+
+<figure>
+<img class="gif" data-gif="build" src="beam/build-dark.gif" alt="Beam search with a beam width of 2 over four steps, each step labelled with its phase, extension then pruning. Each hypothesis is a row of tokens with its cumulative log-probability. At each step the two rows move apart, the two best next tokens of each are listed beside it with their probabilities, each next token gets a row of its own, the four rows are sorted, a dashed line is then drawn under the second row, and the rows below it disappear with the line. At step 3, « the St ry » moves above « the striking ».">
+<figcaption>Beam search with a beam width of 2, on the audio « the Stryker is moving ».</figcaption>
+</figure>
+
+<p>Note that for a beam width $B$, $B^2$ extensions are generated from the $B$ hypotheses, but $B^2 - B$ are pruned just after.</p>
+
+<h3>Stopping, and picking the transcript</h3>
+
+<p>Whisper ends a transcript by emitting the <b>end-of-text token</b>. A hypothesis that ended with it is a <b>finished hypothesis</b>. Beam search stops when there are as many finished hypotheses as the beam width, or when the hypotheses reach the maximum length of a transcript.</p>
+
+<p>The <b>final ranking</b> then picks the transcript among the finished hypotheses. The problem is that hypotheses are scored with their log-probabilities which tend to discriminate against longer transcripts because each token lowers the cumulative log-probability. The final ranking therefore uses the average logprob which does not have this bias.</p>
+
+<figure>
+<img class="gif" data-gif="rank" src="beam/rank-dark.gif" alt="Two finished hypotheses as rows of tokens, each ending with the end-of-text token, each token's log-probability under it and the sum on the right. Sorted on the sum, « the striker » (−3.6) is above « the striker is moving » (−4.1). The tokens of each row are then counted, the end-of-text token left out: 3 and 5. Each sum is divided by its count, −3.6 ÷ 3 = −1.20 and −4.1 ÷ 5 = −0.82, and the rows are sorted again: « the striker is moving » moves above « the striker ».">
+<figcaption>Two finished hypotheses of the example; ⏎ is the end-of-text token. Its log-probability is in the sum, but openai-whisper leaves it out of the number of tokens (<a href="https://github.com/openai/whisper/blob/main/whisper/decoding.py#L750"><code>decoding.py</code></a>).</figcaption>
+</figure>
+
+<p>To summarize, each token of a hypothesis adds to its score with its log-probability. At intermediary steps, all the hypotheses have the same token length and the score used to compare them is the cumulative logprob. At the final step, hypotheses have different lengths, and shorter hypotheses therefore have an advantage that is compensated by computing the average logprob instead.</p>
+<p>Shallow fusion is a method that biases those scores so that hypotheses so that contain keyterms are less likely to be pruned.</p>
+
+<script>
+(function () {
+  // each GIF exists in a dark and a light rendering: show the one that matches the page's theme
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;color:var(--bg)";
+  document.body.appendChild(probe);
+  function theme() {
+    const m = getComputedStyle(probe).color.match(/[\d.]+/g);
+    if (!m) return "dark";
+    const [r, g, b] = m.map(Number);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? "dark" : "light";
+  }
+  function apply() {
+    const t = theme();
+    document.querySelectorAll("img[data-gif]").forEach(img => {
+      const src = "beam/" + img.dataset.gif + "-" + t + ".gif";
+      if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+    });
+  }
+  apply();
+  const obs = new MutationObserver(apply);
+  obs.observe(document.documentElement, { attributes: true });
+  obs.observe(document.head, { childList: true, subtree: true, characterData: true });
+
+})();
+</script>

@@ -1,0 +1,346 @@
+<link rel="stylesheet" href="../frame/tokens.css"><script src="../frame/frame.js"></script><style>
+  figure { margin: 1.5em 0; }
+  figcaption { font-size: var(--fs-small); color: var(--muted); margin-top: 0.5em; }
+  .fl-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--fs-small); }
+  .fl-bar button { font: inherit; font-size: var(--fs-small); border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 12px; padding: 2px 12px; cursor: pointer; }
+  .fl-bar button:disabled { opacity: .4; cursor: default; }
+  .fl-bar button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+  .fl-bar .sp { flex: 1; }
+  .fl-dots { display: flex; gap: 6px; }
+  .fl-dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+  .fl-dots span.on { background: var(--accent); }
+  .fl-hyp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: start; font-size: var(--fs-small); color: var(--ink); }
+  .fl-match { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-small); color: var(--ink); }
+  .fl-toks { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: flex-start; }
+  .fl-plus { color: var(--ink-dim); align-self: flex-end; padding: 0 2px; font-size: var(--fs-label); }
+  .fl-total { align-self: end; }
+  .fl-total .v { white-space: nowrap; font-weight: bold; }
+  .fl-tk { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+  .fl-tk .fr { border: 1.5px solid var(--muted); border-radius: 4px; padding: 1px 6px; white-space: pre; }
+  .fl-tk.in .fr { border-color: var(--accent); color: var(--accent); }
+  .fl-tk.gone .fr { border-color: var(--line); color: var(--muted); text-decoration: line-through; }
+  .fl-tk.wait .fr { border-color: var(--danger); color: var(--danger); }
+  .fl-tk.wait.retry .fr { border-color: var(--warn); color: var(--warn); }
+  .fl-tk .sc { font-size: var(--fs-label); white-space: nowrap; color: var(--accent); }
+  .fl-tk .sc b { color: var(--ok); }
+  .fl-note { font-size: var(--fs-label); color: var(--ink-dim); align-self: center; }
+  .fl-empty { color: var(--ink-dim); }
+  .fl-gen { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; }
+  .fl-scores { flex: 0 1 24rem; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .fl-list { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-small); }
+  .fl-r { display: grid; grid-template-columns: minmax(5.5em, 1.3fr) repeat(3, minmax(3.4em, 1fr)); gap: 8px; align-items: center; }
+  .fl-r > span { text-align: right; white-space: nowrap; color: var(--ink-dim); }
+  .fl-r > .tok { text-align: left; }
+  .fl-r.head > span { white-space: normal; line-height: 1.2; align-self: end; }
+  .fl-r.on .tok, .fl-r .bw, .fl-r.on .val { color: var(--ok); font-weight: bold; }
+  .fl-r .tok span { padding: 0 3px; border-radius: 3px; outline: 2px solid transparent; }
+  .fl-r.pick .tok span { outline-color: var(--ok); }
+  .fl-tree { flex: 1 1 22rem; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .fl-svg { width: 100%; max-width: 600px; height: auto; display: block; }
+  .fl-svg text { font-family: var(--mono); font-size: 12px; fill: var(--ink-dim); }
+  .fl-svg text.next { fill: var(--ok); font-weight: bold; }
+  .fl-svg text.lk { fill: var(--muted); font-size: 11px; }
+  .fl-svg text.lk.on { fill: var(--accent); }
+  .fl-svg .edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  .fl-svg .edge.path { stroke: var(--accent); stroke-width: 2.5; }
+  .fl-svg .node { fill: var(--raised); stroke: var(--line); }
+  .fl-svg .node.end { fill: var(--ok); stroke: var(--ok); }
+  .fl-svg .ring { fill: none; stroke: var(--accent); stroke-width: 3; }
+  .fl-svg .link { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+  .fl-svg .link.on { stroke: var(--accent); stroke-width: 2.5; }
+  .fl-svg .ah { fill: var(--muted); }
+  .fl-svg .ah.on { fill: var(--accent); }
+  .fl-key { font-size: var(--fs-label); color: var(--ink-dim); }
+  .fl-key b { color: var(--ok); }
+  .fl-msg { font-size: var(--fs-small); min-height: 4.5em; }
+  .fl-msg:empty { display: none; }
+</style>
+
+<p>At each decoding step, the token written either continues a keyterm or it does not. We saw what happens when it does, in the previous section. When it does not, we call that event a "break", and two questions come up.</p>
+<ol>
+<li>How is the tree position updated?</li>
+<li>If the keyterm is left incomplete, was the boosting weight given to its first tokens deserved, and would Whisper have emitted other tokens without the boosting ?</li>
+</ol>
+<p>This section answers the first question. The next section answers the second in part.</p>
+<p>When the next token emitted does not continue a keyterm, a naïve solution would be to go back to the root of the tree and start over again. Let's illustrate with one example why this is not the way to go. In the example below, the sentence « the TGV pulls into Gare de Lyon-Part-Dieu at noon » is being transcribed, and the two keyterms in the boosting tree are « Gare de Lyon Perrache » and « Lyon-Part-Dieu » (Two trainstations located in the french city of Lyon).</p>
+<figure>
+<div class="panel fl-wrap fl-player" data-mode="without">
+  <div class="fl-bar">
+    <button class="fl-prev">◀ previous</button>
+    <button class="fl-next">next ▶</button>
+    <div class="fl-dots"></div>
+    <span class="label fl-step"></span>
+    <span class="sp"></span>
+    <span class="label">back to the root</span>
+  </div>
+  <div class="fl-hyp">
+    <span class="label">hypothesis · the tokens written so far</span>
+    <span class="label">score</span>
+    <div class="fl-toks fl-hypt"></div>
+    <div class="fl-total"><span class="v fl-sum"></span></div>
+  </div>
+  <div class="fl-match">
+    <span class="label">the path from the root to the tree position</span>
+    <div class="fl-toks fl-matcht"></div>
+  </div>
+  <div class="fl-gen">
+    <div class="fl-scores">
+      <span class="label fl-sclabel"></span>
+      <div class="fl-list fl-scorelist"></div>
+    </div>
+    <div class="fl-tree">
+      <div class="label fl-pos"></div>
+      <svg class="fl-svg" viewBox="0 0 580 190" role="img" aria-label="Prefix tree of « Gare de Lyon Perrache » and « Lyon-Part-Dieu » with the tree position of the hypothesis and its boosted tokens"></svg>
+      <span class="fl-key">ring: the tree position · <b>green labels</b>: its boosted tokens · <b>green nodes</b>: end of a keyterm</span>
+    </div>
+  </div>
+  <div class="fl-msg"></div>
+</div>
+</figure>
+<p>The transcript ends up being "Gare de Lyon par Dieu" which makes no sense ("Lyon trainstation by God", literally)</p>
+<p>Here, what we want is the method to admit that it went a wrong way and start over from "Lyon" to keep boosting "-Part-Dieu". A very simple method to do so would be remove the first token of the path from the root iteratively until we have a matching path from the root where the next token continues a keyterm.</p><p>On the break, the current match is <code>" G" "are" " de" " Ly" "on"</code> and the new token is <code>"-"</code>. The rule drops one token at a time.</p>
+<ol class="steps">
+<li>Drop <code>" G"</code>: <code>"are" " de" " Ly" "on"</code> starts no keyterm.</li>
+<li>Drop <code>"are"</code>: <code>" de" " Ly" "on"</code> starts no keyterm.</li>
+<li>Drop <code>" de"</code>: <code>" Ly" "on"</code> starts « Lyon-Part-Dieu », and <code>"-"</code> continues it.</li>
+</ol>
+<p>The position goes just after Ly·on, then down to its child "-". </p><p>Checking every ending of the match at each break would be slow. A failure link does that work beforehand in one go, when the tree is built: each node stores the node whose path from the root is the longest ending of the node's own path. For G·are·de·Ly·on that is Ly·on, the dashed arrow in the figure. At a break the position jumps along the link, then tries the token again. If the token is still not a child there, it follows that node's own link, down to the root at most.</p>
+
+<p>Below, see the same utterance with the failure links.</p>
+
+<figure>
+<div class="panel fl-wrap fl-player" data-mode="with">
+  <div class="fl-bar">
+    <button class="fl-prev">◀ previous</button>
+    <button class="fl-next">next ▶</button>
+    <div class="fl-dots"></div>
+    <span class="label fl-step"></span>
+    <span class="sp"></span>
+    <span class="label">with failure links</span>
+  </div>
+  <div class="fl-hyp">
+    <span class="label">hypothesis · the tokens written so far</span>
+    <span class="label">score</span>
+    <div class="fl-toks fl-hypt"></div>
+    <div class="fl-total"><span class="v fl-sum"></span></div>
+  </div>
+  <div class="fl-match">
+    <span class="label">current match · the tokens the tree position stands for</span>
+    <div class="fl-toks fl-matcht"></div>
+  </div>
+  <div class="fl-gen">
+    <div class="fl-scores">
+      <span class="label fl-sclabel"></span>
+      <div class="fl-list fl-scorelist"></div>
+    </div>
+    <div class="fl-tree">
+      <div class="label fl-pos"></div>
+      <svg class="fl-svg" viewBox="0 0 580 190" role="img" aria-label="Prefix tree of « Gare de Lyon Perrache » and « Lyon-Part-Dieu » with the tree position of the hypothesis and its boosted tokens"></svg>
+      <span class="fl-key">ring: the tree position · <b>green labels</b>: its boosted tokens · <b>green nodes</b>: end of a keyterm · dashed arrow: a failure link</span>
+    </div>
+  </div>
+  <div class="fl-msg"></div>
+</div>
+</figure>
+
+
+
+<p>From any position in the tree, there is a failure link pointing either at the root or another node. Thus, from any position, a chain of failure links ultimately points back at the root, eventually passing through one ore several intermediate nodes. It is important to note that at any position, the token that receive a boost are the current position's children, but also the children of all the node on the failure link's chain groing from that position to the root.</p>
+
+<p>Adding these links to a prefix tree is done with the <b>Aho-Corasick</b> algorithm (Aho and Corasick, « Efficient string matching: an aid to bibliographic search », Communications of the ACM, 1975).</p><p>We explained how failure links determine which tokens get a boost at each decoding step, and ow they help going to a new position on the prefix tree when a keyterm breaks. Yet, there is still one thing to be sorted out when a keyterm breaks.</p>
+
+<script>
+(function () {
+  const K = [
+    [" G", "are", " de", " Ly", "on", " Per", "r", "ache"],
+    [" Ly", "on", "-", "Part", "-", "D", "ieu"]
+  ];
+  const root = { tok: "root", kids: [], end: false, depth: 0, key: "" };
+  const byKey = { "": root };
+  K.forEach(toks => {
+    let n = root;
+    toks.forEach((t, d) => {
+      let c = n.kids.find(x => x.tok === t);
+      if (!c) { c = { tok: t, kids: [], end: false, depth: d + 1, parent: n, key: n.key + "|" + t }; n.kids.push(c); byKey[c.key] = c; }
+      n = c;
+    });
+    n.end = true;
+  });
+  // failure links, computed breadth first as Aho-Corasick does
+  root.fail = root;
+  const queue = [];
+  root.kids.forEach(c => { c.fail = root; queue.push(c); });
+  while (queue.length) {
+    const n = queue.shift();
+    n.kids.forEach(c => {
+      let f = n.fail, m;
+      while (!(m = f.kids.find(x => x.tok === c.tok)) && f !== root) f = f.fail;
+      c.fail = m && m !== c ? m : root;
+      queue.push(c);
+    });
+  }
+  let row = 0;
+  (function lay(n) {
+    if (!n.kids.length) { n.y = row++; return; }
+    n.kids.forEach(lay);
+    n.y = (n.kids[0].y + n.kids[n.kids.length - 1].y) / 2;
+  })(root);
+  const X = d => 26 + d * 64, Y = r => 44 + r * 96;
+  const P = (...t) => t.length ? "|" + t.join("|") : "";
+  const q = s => JSON.stringify(s);
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const pname = key => key === "" ? "root" : key.slice(1).split("|").map(t => t.trim()).join("·");
+  const GDLO = P(" G", "are", " de", " Ly", "on"), LO = P(" Ly", "on");
+
+  // the tokens written before the player starts, with Whisper's log-probabilities
+  const PRE = [[" the", -0.2], [" T", -0.6], ["G", -0.1], ["V", -0.1], [" pulls", -0.8], [" into", -0.3]];
+
+  // Each step: tok = token written at this step (null when the step only moves the position);
+  // got = whether the last token received the boosting weight;
+  // lk = the decoding step whose log-probabilities scored tok (defaults to tok);
+  // pos = tree position; gone = tokens just dropped from the path to the position;
+  // wait = the token not yet placed in the tree ("bad": not a child, "retry": tried again);
+  // fl = the failure link is being followed;
+  // sc = the decoding step the table shows: [position it is scored from, token written,
+  //      done (the token is already in the hypothesis), its log-probabilities (defaults to the token)], or null.
+  const start = withLinks => [
+    { pos: P(), sc: [P(), " G"], msg: "Said: « the TGV pulls into Gare de Lyon-Part-Dieu at noon ». No keyterm is started yet, so the position is the root." },
+    { tok: " G", got: true, pos: P(" G"), sc: [P(" G"), "are"], msg: q(" G") + " is a child of the root: transition to G. The hypothesis starts down « Gare de Lyon Perrache »." },
+    { tok: "are", got: true, pos: P(" G", "are"), sc: [P(" G", "are"), " de"], msg: q("are") + " is a child of G: transition to G·are." },
+    { tok: " de", got: true, pos: P(" G", "are", " de"), sc: [P(" G", "are", " de"), " Ly"], msg: q(" de") + " is a child of G·are: transition to G·are·de." },
+    { tok: " Ly", got: true, pos: P(" G", "are", " de", " Ly"), sc: [P(" G", "are", " de", " Ly"), "on"], msg: q(" Ly") + " is a child of G·are·de: transition to G·are·de·Ly." },
+    { tok: "on", got: true, pos: GDLO, sc: [GDLO, "-", false, "brk"], msg: q("on") + " is a child: transition to G·are·de·Ly·on, whose only child is " + q(" Per") + ". " + (withLinks ? "The current match is " + q(" G") + " " + q("are") + " " + q(" de") + " " + q(" Ly") + " " + q("on") + ", a tail of the hypothesis. " : "") + "The next decoding step is scored from G·are·de·Ly·on, and the token said is " + q("-") + "." }
+  ];
+  const STEPS = {
+    with: start(true).concat([
+      { tok: "-", lk: "brk", got: true, pos: GDLO, wait: "bad", sc: [GDLO, "-", true, "brk"], msg: "1 · At G·are·de·Ly·on, the boosted tokens are the node's child " + q(" Per") + ", the child " + q("-") + " of Ly·on, where the failure link of G·are·de·Ly·on leads, and the root's children. Beam search writes " + q("-") + ", well ahead of " + q(" par") + ". Only then does the position move. Since " + q("-") + " is not a child of G·are·de·Ly·on, the match breaks." },
+      { tok: null, got: true, pos: LO, gone: [" G", "are", " de"], wait: "retry", fl: true, sc: [GDLO, "-", true, "brk"], msg: "2 · Drop the oldest tokens of the current match until what is left is a path from the root: " + q(" G") + ", then " + q("are") + ", then " + q(" de") + ". What is left, " + q(" Ly") + " " + q("on") + ", is the start of « Lyon-Part-Dieu ». The position follows the failure link of G·are·de·Ly·on to Ly·on, which is the same move. Nothing is scored again, and the table still shows the step that wrote " + q("-") + "." },
+      { tok: null, got: true, pos: LO + "|-", sc: [LO + "|-", "Part"], msg: "3 · Try " + q("-") + " again from Ly·on. It is a child: transition to Ly·on·-. At the next step " + q("Part") + ", which Whisper doubts, is a child of the position and gets λ, clear of " + q(" Dieu") + "." },
+      { tok: "Part", got: true, pos: LO + "|-|Part", sc: null, msg: "4 · " + q("Part") + " is a child: transition. " + q("-") + " " + q("D") + " " + q("ieu") + " follow down the same path, each with λ, to the node that ends « Lyon-Part-Dieu », and the transcript reads « Gare de Lyon-Part-Dieu »." }
+    ]),
+    without: start(false).concat([
+      { tok: " par", lk: "brk", got: false, pos: GDLO, wait: "bad", sc: [GDLO, " par", true, "brk"], msg: "1 · At G·are·de·Ly·on, the boosted tokens are " + q(" Per") + " and the root's children. " + q("-") + " keeps its log-probability, and Whisper's familiar " + q(" par") + " wins the step, 0.2 ahead of it. " + q(" par") + " is not a child of G·are·de·Ly·on." },
+      { tok: null, got: false, pos: P(), gone: [" G", "are", " de", " Ly", "on"], sc: [P(), " Dieu", false, "dieu"], msg: "2 · The position goes back to the root, and the whole path it stood for is dropped. Trying " + q(" par") + " again from the root does not help: it starts no keyterm, so the position stays there. At the next step only the root's children are boosted." },
+      { tok: " Dieu", lk: "dieu", got: false, pos: P(), sc: null, msg: "3 · " + q(" Dieu") + " is written on Whisper's score alone, and the transcript reads « Gare de Lyon par Dieu ». « Lyon-Part-Dieu » was in the lexicon and was said, and none of its tokens after " + q(" Ly") + " " + q("on") + " got the boosting weight." }
+    ])
+  };
+
+  // Whisper's log-probabilities on a ten-token vocabulary, per decoding step, keyed by the token written
+  // ("brk": the step scored from G·are·de·Ly·on; "dieu": the step after " par")
+  const VOC = [" G", "are", " de", " Ly", "on", " Per", "-", "Part", " par", " Dieu"];
+  const W = 1.5;
+  const LP = {
+    " G": { " G": -0.9, "are": -8.0, " de": -6.0, " Ly": -3.5, "on": -8.0, " Per": -7.0, "-": -8.0, "Part": -8.0, " par": -5.0, " Dieu": -7.0 },
+    "are": { " G": -7.0, "are": -0.2, " de": -6.0, " Ly": -7.0, "on": -8.0, " Per": -7.5, "-": -6.0, "Part": -7.0, " par": -5.5, " Dieu": -7.0 },
+    " de": { " G": -7.0, "are": -7.5, " de": -0.3, " Ly": -5.0, "on": -8.0, " Per": -6.0, "-": -6.0, "Part": -6.5, " par": -4.5, " Dieu": -6.0 },
+    " Ly": { " G": -6.5, "are": -7.0, " de": -6.0, " Ly": -0.4, "on": -7.0, " Per": -4.0, "-": -6.0, "Part": -6.0, " par": -3.5, " Dieu": -5.5 },
+    "on": { " G": -7.0, "are": -7.5, " de": -6.5, " Ly": -6.0, "on": -0.1, " Per": -6.0, "-": -6.0, "Part": -7.0, " par": -6.0, " Dieu": -7.0 },
+    "brk": { " G": -6.0, "are": -8.0, " de": -5.0, " Ly": -5.5, "on": -8.0, " Per": -3.2, "-": -1.4, "Part": -3.0, " par": -1.2, " Dieu": -2.5 },
+    "Part": { " G": -7.0, "are": -7.5, " de": -6.0, " Ly": -5.5, "on": -7.0, " Per": -4.5, "-": -4.0, "Part": -2.0, " par": -2.2, " Dieu": -1.6 },
+    "dieu": { " G": -7.0, "are": -7.5, " de": -5.5, " Ly": -6.0, "on": -7.0, " Per": -5.0, "-": -3.5, "Part": -4.0, " par": -5.0, " Dieu": -0.6 }
+  };
+  const pathToks = n => { const t = []; for (; n && n !== root; n = n.parent) t.unshift(n.tok); return t; };
+  const num = v => (v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
+
+  // one player per figure, its mode fixed by data-mode: "without" goes back to the root, "with" follows failure links
+  function player(fig) {
+    const mode = fig.dataset.mode, S = STEPS[mode], $ = c => fig.querySelector("." + c);
+    const svg = fig.querySelector("svg");
+    let i = 0;
+
+    function boostedKeys(from) {
+      const next = new Set();
+      if (mode === "with") { let n = from; while (true) { n.kids.forEach(c => next.add(c.key)); if (n === root) break; n = n.fail; } }
+      else { from.kids.forEach(c => next.add(c.key)); root.kids.forEach(c => next.add(c.key)); }
+      return next;
+    }
+
+    // the next tokens, ranked by decreasing score: Whisper's log-probability, the boosting weight, their sum
+    function scores(sc) {
+      const lab = $("fl-sclabel"), box = $("fl-scorelist");
+      if (!sc) { lab.textContent = "next tokens"; box.innerHTML = `<span class="fl-empty">(the next decoding steps are not shown)</span>`; return; }
+      const [from, pick, done, lk] = sc;
+      lab.textContent = (done ? "the step that wrote " + q(pick) : "next tokens") + " · highest score first · scored from " + pname(from);
+      const bt = new Set([...boostedKeys(byKey[from])].map(k => byKey[k].tok)), lp = LP[lk || pick];
+      const rows = VOC.map(t => { const on = bt.has(t); return { t, on, lp: lp[t], sc: on ? lp[t] + W : lp[t] }; })
+        .sort((a, b) => b.sc - a.sc);
+      box.innerHTML = `<div class="fl-r head"><span class="tok label">next token</span><span class="label">Whisper</span><span class="label">boosting weight</span><span class="label">score</span></div>` +
+        rows.map(r => `<div class="fl-r ${r.on ? "on" : ""} ${r.t === (done ? pick : rows[0].t) ? "pick" : ""}">
+          <span class="tok"><span>${esc(q(r.t))}</span></span>
+          <span class="lp">${num(r.lp)}</span>
+          <span class="bw">${r.on ? "+ " + W : ""}</span>
+          <span class="val">${num(r.sc)}</span></div>`).join("");
+    }
+
+    function draw() {
+      const s = S[i], cur = byKey[s.pos];
+      const onPath = new Set(); for (let n = cur; n && n !== root; n = n.parent) onPath.add(n.key);
+      const next = boostedKeys(s.sc ? byKey[s.sc[0]] : cur);
+
+      // tree: the first row's labels above its edges, the second row's below
+      let g = `<defs><marker id="fl-ah-${mode}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker><marker id="fl-ah-on-${mode}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah on" d="M0,0 L10,5 L0,10 z"/></marker></defs>`;
+      (function edges(n) {
+        n.kids.forEach(c => {
+          g += `<path class="edge ${onPath.has(c.key) ? "path" : ""}" d="M${X(n.depth)},${Y(n.y)} C${X(n.depth) + 30},${Y(n.y)} ${X(c.depth) - 30},${Y(c.y)} ${X(c.depth)},${Y(c.y)}"/>`;
+          g += `<text class="${next.has(c.key) ? "next" : ""}" text-anchor="middle" x="${X(c.depth) - 32}" y="${c.y >= 1 ? Y(c.y) + 18 : Y(c.y) - 9}">${esc(q(c.tok))}</text>`;
+          edges(c);
+        });
+      })(root);
+      if (mode === "with") {
+        Object.values(byKey).forEach(a => {
+          if (a === root || a.fail === root) return;
+          const b = a.fail, on = s.fl && a.key === GDLO;
+          const x1 = X(a.depth) - 5, y1 = Y(a.y) + 8, x2 = X(b.depth) + 6, y2 = Y(b.y) - 8;
+          g += `<path class="link ${on ? "on" : ""}" marker-end="url(#${on ? "fl-ah-on-" : "fl-ah-"}${mode})" d="M${x1},${y1} C${x1 - 8},${y1 + 34} ${x2 + 14},${y2 - 30} ${x2},${y2}"/>`;
+          if (a.key === GDLO) g += `<text class="lk ${on ? "on" : ""}" text-anchor="start" x="${x1 + 4}" y="${(y1 + y2) / 2 + 4}">failure link</text>`;
+        });
+      }
+      (function nodes(n) {
+        g += `<circle class="node ${n.end ? "end" : ""}" cx="${X(n.depth)}" cy="${Y(n.y)}" r="7"/>`;
+        if (n === root) g += `<text x="${X(0) - 12}" y="${Y(n.y) + 26}">root</text>`;
+        n.kids.forEach(nodes);
+      })(root);
+      g += `<circle class="ring" cx="${X(cur.depth)}" cy="${Y(cur.y)}" r="13"/>`;
+      svg.innerHTML = g;
+      $("fl-pos").textContent = "prefix tree · tree position " + pname(s.pos);
+
+      // hypothesis: every token written, each with what it added to the score; the tokens on the path to the position in the accent colour
+      const toks = PRE.map(([t, lp]) => ({ t, lp, got: false }));
+      S.slice(1, i + 1).forEach(x => { if (x.tok) toks.push({ t: x.tok, lp: LP[x.lk || x.tok][x.tok], got: x.got }); else toks[toks.length - 1].got = x.got; });
+      const k = cur.depth, n = toks.length, endIn = s.wait ? n - 1 : n;
+      let sum = 0;
+      $("fl-hypt").innerHTML = toks.map((x, j) => {
+        sum += x.lp + (x.got ? W : 0);
+        const inMatch = j >= endIn - k && j < endIn;
+        return (j ? `<span class="fl-plus">+</span>` : "") + `<div class="fl-tk ${inMatch ? "in" : ""}"><span class="fr">${esc(q(x.t))}</span><span class="sc">${num(x.lp)}${x.got ? ` <b>+ ${W}</b>` : ""}</span></div>`;
+      }).join("");
+      $("fl-sum").textContent = "= " + num(sum);
+
+      // path to the position: dropped tokens struck out, then the path, then the token waiting to be placed
+      const m = [];
+      (s.gone || []).forEach(t => m.push(`<div class="fl-tk gone"><span class="fr">${esc(q(t))}</span></div>`));
+      pathToks(cur).forEach(t => m.push(`<div class="fl-tk in"><span class="fr">${esc(q(t))}</span></div>`));
+      if (s.wait) {
+        const lastTok = toks[n - 1].t;
+        const note = s.wait === "bad" ? "not a child of " + pname(s.pos) : "tried again from " + pname(s.pos);
+        m.push(`<div class="fl-tk wait ${s.wait === "retry" ? "retry" : ""}"><span class="fr">${esc(q(lastTok))}</span></div><span class="fl-note">← ${esc(note)}</span>`);
+      }
+      $("fl-matcht").innerHTML = m.length ? m.join("") : `<span class="fl-empty">(empty: no keyterm in progress)</span>`;
+
+      scores(s.sc);
+      $("fl-msg").textContent = s.msg;
+      $("fl-step").textContent = `step ${i + 1} of ${S.length}`;
+      $("fl-dots").innerHTML = S.map((_, j) => `<span class="${j === i ? "on" : ""}"></span>`).join("");
+      $("fl-prev").disabled = i === 0;
+      $("fl-next").disabled = i === S.length - 1;
+    }
+
+    $("fl-next").onclick = () => { if (i < S.length - 1) { i++; draw(); } };
+    $("fl-prev").onclick = () => { if (i > 0) { i--; draw(); } };
+    draw();
+  }
+
+  document.querySelectorAll(".fl-player").forEach(player);
+})();
+</script>
