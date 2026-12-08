@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contextual biasing: shallow fusion with boosting trees 🎄</title>
 <script>
-/* Light or dark from the reader's system setting, following its changes: the fallback
-   of theme.js, without a picker or a stored choice. */
+/* Light or dark before the stylesheets apply, so the page never flashes the other one:
+   the reader's choice from the theme toggle (reader.js) when this browser keeps one,
+   else their system setting, followed as it changes. */
 (function () {
   var dark = window.matchMedia("(prefers-color-scheme: dark)");
   var apply = function () {
-    document.documentElement.setAttribute("data-theme", dark.matches ? "tokyo-night" : "catppuccin-latte");
+    var chosen = null;
+    try { chosen = localStorage.getItem("view-concept:published-theme"); } catch (e) { /* no storage: the system's */ }
+    var isDark = chosen ? chosen === "dark" : dark.matches;
+    document.documentElement.setAttribute("data-theme", isDark ? "tokyo-night" : "catppuccin-latte");
   };
   apply();
   dark.addEventListener("change", apply);
@@ -854,6 +858,17 @@ a { color: var(--accent); }
 .tip-body { color: var(--ink-dim); }
 .tip-body code { background: var(--bg); padding: 0 3px; }
 
+/* ---- the theme toggle (reader.js, "the theme toggle") ----
+   Fixed in the window's top-right corner, over the section index's layer, under the tip. */
+.theme-toggle { position: fixed; z-index: 7; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px));
+                width: 30px; height: 30px; display: grid; place-items: center; padding: 0;
+                background: var(--bg); color: var(--ink-dim); border: 1px solid var(--line-strong);
+                font: 14px/1 var(--mono); cursor: pointer; }
+.theme-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .theme-toggle:hover { color: var(--accent); border-color: var(--accent); } }
+/* Where the text column reaches the window's right edge, the title keeps clear of it. */
+@media (max-width: 800px) { .head h1 { padding-right: 32px; } }
+
 /* ---- the section index (reader.js, "the section index") ----
    Fixed on the window: the zone, a box around the « index » hint at the window's left
    edge, shows the index on hover; the index slides in from that edge (--off, set by
@@ -897,7 +912,7 @@ a { color: var(--accent); }
 <article class="doc">
 <header class="head">
 <h1>Contextual biasing: shallow fusion with boosting trees 🎄</h1>
-<p class="published dim">published 2026-12-04</p>
+<p class="published dim">published 2026-12-08</p>
 </header>
 <section class="sec" id="sec-intro">
 <h2><span class="num">1</span> Introduction</h2>
@@ -986,6 +1001,7 @@ The main mechanisms to remember are:</p>
 <div class="index-zone"><span class="index-hint">index</span></div>
 <nav id="section-index" class="section-index" aria-label="Sections"></nav>
 </div>
+<button id="theme-toggle" class="theme-toggle" type="button"></button>
 <div id="tip" class="tip" hidden></div>
 <script type="application/json" id="lexicon">[{"term": "contextual biasing", "section": "problem", "tip_html": "The techniques that hand the transcription pipeline a lexicon of keyterms at run time, so that they are transcribed when they are said."}, {"term": "lexicon", "section": "problem", "tip_html": "The list of keyterms given to the model for a mission, guessed before it from the jargon expected: hundreds to thousands of entries, many of them not said."}, {"term": "keyterm", "section": "problem", "tip_html": "One entry of the lexicon: a word or phrase rare in the model's base vocabulary, such as a street name, a weapon, a military vehicle or a unit."}, {"term": "OPORD", "section": "problem", "tip_html": "Operation order (ordre d'opération): the document that sets out a mission before it starts."}, {"term": "prompting", "section": "why", "tip_html": "Giving Whisper the keyterms as text it reads before it starts the transcript, which makes it more likely to write them. Past about twenty keyterms, transcript quality degrades."}, {"term": "hallucination", "section": "why", "tip_html": "Text Whisper writes in the transcript that was not said."}, {"term": "VAD", "section": "why", "tip_html": "Voice activity detection: the step before Whisper that finds which stretches of audio hold speech, so that silence is not sent to Whisper."}, {"term": "decoding-time biasing", "section": "why", "tip_html": "The family of contextual biasing methods that act while Whisper writes: before each next token is picked, they raise the score of the candidate tokens that start or continue a keyterm."}, {"term": "faster-whisper", "section": "why", "tip_html": "A fast open-source implementation of Whisper, with prompting built in."}, {"term": "LLM", "section": "why", "tip_html": "Large language model: a model that writes text. Here it can rewrite a transcript after Whisper, with the lexicon at hand."}, {"term": "boosting tree", "section": "intro", "tip_html": "The method the report covers, short for « phrase-boosting tree », NVIDIA's name for it: while the speech-to-text model writes, it raises the score of each next word piece that starts or continues a word of the mission's vocabulary."}, {"term": "prefix tree", "section": "tree", "tip_html": "A tree (trie) of the keyterms' token sequences: each edge is a token, keyterms sharing their first tokens share a path."}, {"term": "boosting weight", "section": "boosted", "tip_html": "A fixed number λ, positive or zero: the second score shallow fusion adds to the log-probability of each token that starts or continues a keyterm. Papers also call it bias weight, context score or hotwords score."}, {"term": "beam search", "section": "beam", "tip_html": "Decoding that builds several hypotheses side by side, scores each one by adding up its tokens' log-probabilities, and keeps the best-scoring ones at each step."}, {"term": "decoding step", "section": "beam", "tip_html": "One step of Whisper's writing: it scores every token of its vocabulary as the next one, and the transcript is extended."}, {"term": "transcript", "section": "problem", "tip_html": "The text Whisper writes for one utterance."}, {"term": "Whisper", "section": "problem", "tip_html": "The speech-to-text model the techniques act on: it takes the audio of an utterance and writes its transcript."}, {"term": "finetuning", "section": "problem", "tip_html": "Continuing Whisper's training on missions the team recorded, so that it adapts to their acoustics and their vocabulary."}, {"term": "utterance", "section": "problem", "tip_html": "One stretch of speech, a few seconds long, transcribed as one unit."}, {"term": "token", "section": "why", "tip_html": "A piece of a word from Whisper's fixed vocabulary; Whisper writes a transcript one token at a time, a rare word taking several."}, {"term": "hypothesis", "section": "beam", "tip_html": "A partial transcript that beam search keeps alive: the tokens written so far, with their score."}, {"term": "log-probability", "section": "beam", "tip_html": "The logarithm of the probability Whisper gives a token at a decoding step; zero or negative."}, {"term": "cumulative log-probability", "section": "beam", "tip_html": "The sum of the log-probabilities of a transcript's tokens. Never positive, higher is better, lowered by every token added; beam search ranks hypotheses on it."}, {"term": "beam width", "section": "beam", "tip_html": "The number of hypotheses beam search keeps at each decoding step; the hypotheses kept form the beam."}, {"term": "extension", "section": "beam", "tip_html": "A hypothesis with one more token added at a decoding step; its score is the hypothesis's score plus that token's log-probability."}, {"term": "pruning", "section": "beam", "tip_html": "Dropping, at each decoding step, every extension but the beam-width best ones; a pruned hypothesis never comes back."}, {"term": "greedy decoding", "section": "beam", "tip_html": "The simplest decoding method: at each decoding step, take the most probable token, which stays in the transcript. The same audio always gives the same transcript. It is beam search with a beam width of 1."}, {"term": "sampling", "section": "beam", "tip_html": "Drawing the next token at random according to Whisper's probabilities, so a token with a probability of 0.05 is still picked about one time in twenty; the token drawn stays in the transcript."}, {"term": "end-of-text token", "section": "beam", "tip_html": "The token with which Whisper ends a transcript. An extension by it is scored and sorted like any other extension."}, {"term": "finished hypothesis", "section": "beam", "tip_html": "A hypothesis that ended with the end-of-text token. The transcript is picked among the finished hypotheses."}, {"term": "final ranking", "section": "beam", "tip_html": "The order that picks the transcript among finished hypotheses: on the cumulative log-probability divided by the number of tokens, so that a short transcript does not win for having fewer tokens."}, {"term": "keyterm variant", "section": "tree", "tip_html": "One token sequence a keyterm can take: with or without a leading space, capitalized or not. Each goes into the prefix tree as its own path."}, {"term": "transition", "section": "boosted", "tip_html": "A move of a hypothesis's tree position down to a child of its node, when the token the hypothesis just wrote is that child."}, {"term": "tree position", "section": "boosted", "tip_html": "The node of the prefix tree a hypothesis has reached, the root at the start of the transcript. Its children are the tokens that continue the keyterm started."}, {"term": "boosted token", "section": "boosted", "tip_html": "A token to which the boosting tree adds the boosting weight at a hypothesis's next decoding step. Which tokens they are depends on that hypothesis's tree position: the children of its node continue a keyterm, the children of the root start one."}, {"term": "break", "section": "fail", "tip_html": "The token just written is not a child of the node at the hypothesis's tree position, so it continues no keyterm from there."}, {"term": "current match", "section": "fail", "tip_html": "The last tokens of a hypothesis that spell the path from the root to its tree position, i.e. the start of a keyterm it has written so far. It is a tail of the hypothesis: earlier tokens are not in it."}, {"term": "failure link", "section": "fail", "tip_html": "A link from a node of the prefix tree to the node whose path from the root is the longest ending of its own path (from rue·de to de). When the token written is not a child, the tree position follows it, which drops the oldest tokens of the current match, and retries the token there."}, {"term": "Aho-Corasick", "section": "fail", "tip_html": "The 1975 string-matching algorithm that adds failure links to a prefix tree, so every entry of a list is found in one pass over a text."}, {"term": "TurboBias", "section": "withdrawal", "tip_html": "NVIDIA's boosting tree, run on the GPU, from the paper by Andrusenko et al. (ASRU 2025)."}, {"term": "withdrawal", "section": "withdrawal", "tip_html": "Subtracting the boosting weights a hypothesis received for a keyterm it left incomplete, when its tree position falls back, including at the end-of-text token."}, {"term": "STT", "section": "problem", "tip_html": "Speech-to-text: turning the audio of speech into a written transcript. Whisper is an STT model."}, {"term": "single-hypothesis decoding", "section": "beam", "tip_html": "Decoding that keeps a single partial transcript: at each decoding step one token is picked and stays, whatever comes after. Greedy decoding and sampling both work this way; beam search, by contrast, keeps several hypotheses side by side."}, {"term": "shallow fusion", "section": "why", "tip_html": "Adding a second score to Whisper's own score for each candidate next token while it writes, without retraining Whisper; for the boosting tree, the second score is a bonus for tokens that start or continue a keyterm."}, {"term": "average logprob", "section": "beam", "tip_html": "The cumulative log-probability of a finished hypothesis divided by its number of tokens: unlike the sum, it does not favour short transcripts."}]</script>
 <script type="application/json" id="params">{}</script>
@@ -999,7 +1015,8 @@ The main mechanisms to remember are:</p>
    frameChannel mirror their namesakes in app.js (the session page): change them together.
    They differ only where the published page does: the lexicon is the JSON in #lexicon
    (each entry's term, home section and tip_html), every chart is in sight (no hidden tab),
-   a chart is redrawn when the reader's system switches between light and dark, and a
+   a chart is redrawn when the page switches between light and dark (the reader's system
+   or the theme toggle, which only the published page has), and a
    section's channel requests are answered from the JSON in #params, with no server (a
    request never received before publishing is answered « not received »). */
 
@@ -1046,13 +1063,41 @@ async function renderMermaid(root) {
   } catch (e) { /* offline: the source stays as a code block */ }
 }
 
-/* A chart is drawn in the colours of the theme it was drawn under: when the system
-   switches, put its source back as a code block and draw it again. */
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+/* A chart is drawn in the colours of the theme it was drawn under: when the page's theme
+   changes (the system's setting, or the theme toggle), put its source back as a code
+   block and draw it again. */
+let chartTheme = document.documentElement.dataset.theme;
+new MutationObserver(() => {
+  if (document.documentElement.dataset.theme === chartTheme) return;
+  chartTheme = document.documentElement.dataset.theme;
   document.querySelectorAll(".mermaid[data-src]").forEach((div) =>
     div.replaceWith(el("pre", {}, el("code", { class: "language-mermaid", text: div.dataset.src }))));
   renderMermaid(document);
+}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+/* ---------------- the theme toggle ----------------
+   The square in the window's top-right corner switches the page between light (Catppuccin
+   Latte) and dark (Tokyo Night): ☾ while light, ☀ while dark. The choice is remembered in
+   this browser and wins over the system's setting from then on (the script in
+   published.html's head reads it before the stylesheets apply). The section frames follow
+   through postTheme. */
+const THEME_KEY = "view-concept:published-theme";
+const LIGHT = "catppuccin-latte", DARK = "tokyo-night";
+const themeToggle = document.getElementById("theme-toggle");
+function renderThemeToggle() {
+  const dark = document.documentElement.dataset.theme === DARK;
+  themeToggle.textContent = dark ? "☀" : "☾";
+  themeToggle.title = dark ? "Switch to light" : "Switch to dark";
+  themeToggle.setAttribute("aria-label", themeToggle.title);
+}
+themeToggle.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === DARK ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* kept for this page only */ }
+  document.documentElement.setAttribute("data-theme", next === "dark" ? DARK : LIGHT);
 });
+new MutationObserver(renderThemeToggle)
+  .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+renderThemeToggle();
 
 const SKIP = "code, pre, .katex, .mermaid, .term, h2";
 
